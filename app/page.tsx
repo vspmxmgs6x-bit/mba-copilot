@@ -3,7 +3,9 @@
 import {
   ChevronDown,
   ChevronRight,
+  Download,
   FileText,
+  GraduationCap,
   FolderUp,
   Menu,
   MessageSquarePlus,
@@ -32,6 +34,7 @@ import type {
 } from './types';
 import { DEFAULT_SETTINGS } from './types';
 import { summarizeUploads } from '@/lib/upload-summary';
+import { QUIZ_PROMPT, conversationToMarkdown, exportFilename } from '@/lib/export-markdown';
 import {
   DESELECTED_KEY,
   deselectedOf,
@@ -251,14 +254,31 @@ export default function Home() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isLoading) return;
+    const text = input.trim();
+    if (!text) return;
+    if (await sendMessage(text)) setInput('');
+  };
+
+  // Downloads the chat, with each answer's sources, as a Markdown file.
+  const handleExport = () => {
+    if (messages.length === 0) return;
+    const blob = new Blob([conversationToMarkdown(messages)], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = exportFilename();
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Returns false when nothing was sent (busy, or the document list isn't ready).
+  const sendMessage = async (userMessage: string): Promise<boolean> => {
+    if (!userMessage || isLoading) return false;
     // undefined searches every document, [] none, and null means the document list
     // hasn't loaded, so the ticks can't be honoured yet (see lib/selection.ts).
     const scope = retrievalScope(selectedDocIds, documents.map((d) => d.id), documentsLoaded);
-    if (scope === null) return;
+    if (scope === null) return false;
 
-    const userMessage = input.trim();
-    setInput('');
     setMessages((prev) => [...prev, { role: 'user', content: userMessage }]);
     setIsLoading(true);
     setError(null);
@@ -303,6 +323,7 @@ export default function Home() {
     } finally {
       setIsLoading(false);
     }
+    return true;
   };
 
   const processFiles = useCallback(async (files: File[]) => {
@@ -899,6 +920,23 @@ export default function Home() {
                 )}
               </div>
             </div>
+            <button
+              onClick={() => void sendMessage(QUIZ_PROMPT)}
+              disabled={isLoading || !documentsLoaded || documents.length === 0}
+              className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-columbia-700 bg-columbia-50 border border-columbia-200 hover:bg-columbia-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Quiz me on the ticked documents"
+            >
+              <GraduationCap className="w-4 h-4" />
+              <span className="hidden sm:inline">Quiz me</span>
+            </button>
+            <button
+              onClick={handleExport}
+              disabled={messages.length === 0}
+              className="p-2 hover:bg-slate-100 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Save conversation (Markdown)"
+            >
+              <Download className="w-5 h-5 text-slate-600" />
+            </button>
             <button
               onClick={handleNewChat}
               className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
